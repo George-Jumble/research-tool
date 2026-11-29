@@ -11,6 +11,7 @@ from typing import Any
 
 import menus.empirical_tests.extension as empirical_tests_extension
 import menus.particle.lhcb.extension as lhcb_flavor_extension
+import menus.particle.belle.extension as belle_ii_extension
 import menus.prime_past.extension as prime_past_extension
 import menus.remote_ai.extension as remote_ai_extension
 import menus.astronomical.sparc.extension as sparc_extension
@@ -93,6 +94,7 @@ MODULE_EXTENSIONS: dict[str, Any] = {
     empirical_tests_extension.MODULE_TAG: empirical_tests_extension,
     sparc_extension.MODULE_TAG: sparc_extension,
     lhcb_flavor_extension.MODULE_TAG: lhcb_flavor_extension,
+    belle_ii_extension.MODULE_TAG: belle_ii_extension,
     remote_ai_extension.MODULE_TAG: remote_ai_extension,
 }
 

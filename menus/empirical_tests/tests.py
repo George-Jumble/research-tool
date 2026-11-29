@@ -74,6 +74,50 @@ except ImportError:
     HAS_SCIPY = False
 
 REPOS: Dict[str, Dict[str, Any]] = {
+    # ---- DESI_BAO full vector + Joint DESI+SN+Planck Fit (2026-11-27): text assets (url=None so load_or_download returns None); menus.astronomical.desi.joint fetches asset_url ----
+    "desi_dr2_bao_mean": {
+        "description": "DESI DR2 BAO ALL_GCcomb mean vector (13 points: D_V/r_d, D_M/r_d, D_H/r_d)",
+        "url": None,  # fetched by menus.astronomical.desi.joint, never by load_or_download / the CSV cache
+        "asset_url": (
+            "https://raw.githubusercontent.com/CobayaSampler/bao_data/"
+            "bb0c1c9009dc76d1391300e169e8df38fd1096db/desi_bao_dr2/desi_gaussian_bao_ALL_GCcomb_mean.txt"
+        ),
+        "local_csv": None, "type": "desi_asset", "parser": None,
+        "md5": "9c2d2c029e7cd58562cb5b9bf2abf5ff", "filename": "desi_gaussian_bao_ALL_GCcomb_mean.txt",
+        "note": "Fallback when the Cobaya bao_data git clone (datasets/desi/bao_data) is absent; DESI DR2 Table IV.",
+    },
+    "desi_dr2_bao_cov": {
+        "description": "DESI DR2 BAO ALL_GCcomb full 13x13 covariance",
+        "url": None,  # fetched by menus.astronomical.desi.joint, never by load_or_download / the CSV cache
+        "asset_url": (
+            "https://raw.githubusercontent.com/CobayaSampler/bao_data/"
+            "bb0c1c9009dc76d1391300e169e8df38fd1096db/desi_bao_dr2/desi_gaussian_bao_ALL_GCcomb_cov.txt"
+        ),
+        "local_csv": None, "type": "desi_asset", "parser": None,
+        "md5": "c58dbe4b2d0cbd2b261e64c85cd211a7", "filename": "desi_gaussian_bao_ALL_GCcomb_cov.txt",
+    },
+    "pantheonplus_sh0es_dat": {
+        "description": "Pantheon+SH0ES distance table (1701 SNe; m_b_corr, zHD, zHEL)",
+        "url": None,  # fetched by menus.astronomical.desi.joint, never by load_or_download / the CSV cache
+        "asset_url": (
+            "https://raw.githubusercontent.com/PantheonPlusSH0ES/DataRelease/"
+            "c447f0fea703fcd0fff57de5000947b5ca81286b/Pantheon%2B_Data/4_DISTANCES_AND_COVAR/Pantheon%2BSH0ES.dat"
+        ),
+        "local_csv": None, "type": "desi_asset", "parser": None,
+        "md5": "2049b142e6aad384470b3364aa10f3fa", "filename": "PantheonPlusSH0ES.dat",
+        "note": "Scout et al. 2022 / Brout et al. 2022; 579 kB; whitespace table read by cosmo_fit.load_pantheon.",
+    },
+    "pantheonplus_sh0es_cov": {
+        "description": "Pantheon+SH0ES STAT+SYS covariance (1701x1701)",
+        "url": None,  # fetched by menus.astronomical.desi.joint, never by load_or_download / the CSV cache
+        "asset_url": (
+            "https://raw.githubusercontent.com/PantheonPlusSH0ES/DataRelease/"
+            "c447f0fea703fcd0fff57de5000947b5ca81286b/Pantheon%2B_Data/4_DISTANCES_AND_COVAR/Pantheon%2BSH0ES_STAT%2BSYS.cov"
+        ),
+        "local_csv": None, "type": "desi_asset", "parser": None,
+        "md5": "041bdb6638841794fc2d7caa88dd66eb", "filename": "PantheonPlusSH0ES_STAT+SYS.cov",
+        "note": "33 MB; first line N then N*N values.",
+    },
     "pdg_light_quarks": {
         "description": "PDG light quark masses & hadron data (best via `particle` package)",
         "url": None,
@@ -168,6 +212,100 @@ REPOS: Dict[str, Dict[str, Any]] = {
         "type": "curated",
         "parser": "parse_relay_class_configs",
         "note": "relay_hierarchy_BAO_test.md (2026-11-04); 5 distinct configs over 9,576 hierarchies",
+    },
+    # ---- FRB_DM localized hosts (2026-11-27): independent spectroscopic host z for the Macquart residual ----
+    "frb_localized_hostz": {
+        "description": "FRBs/FRB localized-FRB base table (RA, Dec, DM, host z); z_spec verified per host JSON",
+        "url": (
+            "https://raw.githubusercontent.com/FRBs/FRB/"
+            "20e1aa5fc590738e6a51263306853e1e324f7ebd/frb/data/FRBs/FRBs_base.csv"
+        ),
+        "local_csv": None,
+        "type": "csv",
+        "parser": "parse_generic_csv",
+        "note": (
+            "FRBs/FRB repository (Prochaska et al.; github.com/FRBs/FRB), pinned commit 20e1aa5 "
+            "(2026-10-23). The 'z' column is kept only where frb/data/Galaxies/<FRB>/<FRB>_host.json "
+            "carries redshift.z_spec; DM_ISM is the NE2001 'DMISM' in frb/data/FRBs/<FRB>.json. "
+            "Built into datasets/frb/frb_localized_hostz.csv by "
+            "menus.astronomical.frb.fetcher.ensure_localized_hostz_catalog()."
+        ),
+    },
+    "frb_outriggers1": {
+        "description": "CHIME/FRB Outrigger Catalog 1 (83 bursts; host_z_spec, dm_ne2001, dm_halo_yt20)",
+        "url": "https://assets.chime-frb.ca/catalogs/outriggers1/releases/2502.11217v2/data/outriggers1.csv",
+        "local_csv": None,
+        "type": "csv",
+        "parser": "parse_generic_csv",
+        "note": "CHIME/FRB Collaboration (Leung+2025, arXiv:2502.11217v2) release file; Gold hosts only are merged.",
+    },
+    "frb_public_hosts": {
+        "description": "FRBs/FRB public_hosts.csv (host P_Ox association probabilities)",
+        "url": (
+            "https://raw.githubusercontent.com/FRBs/FRB/"
+            "20e1aa5fc590738e6a51263306853e1e324f7ebd/frb/data/Galaxies/public_hosts.csv"
+        ),
+        "local_csv": None,
+        "type": "csv",
+        "parser": "parse_generic_csv",
+        "note": "Used by the merged FRB_DM catalog to apply P_host >= 0.9.",
+    },
+    # ---- FRB_DM void geometry assets: binary files fetched by the FRB fetcher, never parsed as CSV ----
+    "void_sdss_dr7_vf_holes": {
+        "description": "SDSS DR7 VoidFinder holes, Planck2018 (Douglass+2023; Zenodo 11043278 v1.3.1)",
+        "url": "https://zenodo.org/api/records/11043278/files/VoidFinder-nsa_v1_0_1_Planck2018_comoving_holes.txt/content",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "d49a52273fd3818141dfc8b63f6ba2ca", "filename": "sdss_dr7_voidfinder_planck2018_holes.txt",
+    },
+    "void_sdss_dr7_mask": {
+        "description": "SDSS DR7 NSA main-sample VAST mask (pickle; converted with a numpy-only unpickler)",
+        "url": "https://zenodo.org/api/records/11043278/files/NSA_main_mask.pickle/content",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "26795848b686186cf2aa09708097bfad", "filename": "sdss_dr7_NSA_main_mask.pickle",
+    },
+    "void_desivast_vf_ngc": {
+        "description": "DESI DR1 DESIVAST BGS VoidFinder voids, NGC (Rincon+2025)",
+        "url": "https://data.desi.lbl.gov/public/dr1/vac/dr1/desivast/v1.0/DESIVAST_BGS_VOLLIM_VoidFinder_NGC.fits",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "acb635a82719df3c59137a95e5cf6618", "filename": "DESIVAST_BGS_VOLLIM_VoidFinder_NGC.fits",
+    },
+    "void_desivast_vf_sgc": {
+        "description": "DESI DR1 DESIVAST BGS VoidFinder voids, SGC (Rincon+2025)",
+        "url": "https://data.desi.lbl.gov/public/dr1/vac/dr1/desivast/v1.0/DESIVAST_BGS_VOLLIM_VoidFinder_SGC.fits",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "c522544df29b01c8ee842f028c6bdf0f", "filename": "DESIVAST_BGS_VOLLIM_VoidFinder_SGC.fits",
+    },
+    "desi_dr1_bgs_ngc_galaxies": {
+        "description": "DESI DR1 LSS BGS_BRIGHT-21.5 NGC clustering galaxies (footprint mask source)",
+        "url": "https://data.desi.lbl.gov/public/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/BGS_BRIGHT-21.5_NGC_clustering.dat.fits",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "0c14afcba9526d5ed518d2520b7fd30d", "filename": "BGS_BRIGHT-21.5_NGC_clustering.dat.fits",
+    },
+    "desi_dr1_bgs_sgc_galaxies": {
+        "description": "DESI DR1 LSS BGS_BRIGHT-21.5 SGC clustering galaxies (footprint mask source)",
+        "url": "https://data.desi.lbl.gov/public/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/BGS_BRIGHT-21.5_SGC_clustering.dat.fits",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "c3cfeb1bac7bc161953d1dc9f61305ef", "filename": "BGS_BRIGHT-21.5_SGC_clustering.dat.fits",
+    },
+    "void_2mpp_csiborg_vide": {
+        "description": "2M++ CSiBORG VIDE voids, full sky < 155 h^-1 Mpc, 101 BORG realisations (Desmond, Hutt, Devriendt & Slyz; Zenodo 5503610)",
+        "url": "https://zenodo.org/api/records/5503610/files/VIDE.tar.gz/content",
+        "local_csv": None, "type": "binary_asset", "parser": None,
+        "md5": "9cddb9d907a2bab88c015d9bdb062fa3", "filename": "2mpp_csiborg_VIDE.tar.gz",
+    },
+    "frb_localized_hostz_sharma2026": {
+        "description": "Sharma et al. 2026 localized-FRB sample (RA, Dec, DMobs, DM_MW, spectroscopic z)",
+        "url": (
+            "https://raw.githubusercontent.com/krittisharma/dmz_spk_sharma2026/"
+            "6651975039b25c2ac6853527699bb6d54722f5a0/data/frb_results/frb_sample.csv"
+        ),
+        "local_csv": None,
+        "type": "csv",
+        "parser": "parse_generic_csv",
+        "note": (
+            "Cross-check sample from the Sharma et al. (2026) DM-z reproduction package; rows kept only "
+            "where redshift_type == 'spec'. Not the default FRB_DM source."
+        ),
     },
 }
 
@@ -272,6 +410,10 @@ def load_or_download(
 
     if force and cache_path(repo_key).exists():
         cache_path(repo_key).unlink()
+
+    if repo["type"] == "binary_asset":
+        # Geometry files (FITS / pickle / tar) are fetched by their module fetcher, never read as CSV.
+        return None
 
     if repo["type"] in ["curated", "pdg_or_curated", "csv_or_curated"]:
         if repo_key == "pdg_light_quarks":
@@ -1009,7 +1151,7 @@ def test_dark_to_ordinary(planck_df=None, plot=False):
     composed = viewpoint_ratios_composed()
     res = {
         "name": "Dark-to-ordinary ratio (Ansatz A, T_priv weighting)",
-        "status": "LOCKED",
+        "status": "OUR_DRAW",  # T4 reworded 2026-11-11; not a locked derivation
         "ledger": "CONSISTENCY",
         "planck_ratio": ratio,
         "planck_ratio_unc": ratio_unc,
@@ -1029,7 +1171,7 @@ def test_dark_to_ordinary(planck_df=None, plot=False):
             independent_observable=True,
             evidence_class="CONSISTENCY",
             inherits_m0=False,
-            promotion_gate="derivation of gamma^1 (open question)",
+            promotion_gate="derivation of gamma^1 (still open after T4 rewording)",
             kill_gate="|pull| > 3 against Planck omega_c/omega_b",
         ),
     }

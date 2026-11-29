@@ -330,24 +330,32 @@ def _print_report(report: dict[str, Any], path: str) -> None:
     print(f"[{ENGINE_PREFIX}] wrote {path}")
 
 
-def _load_desi() -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None, list[str]]:
-    notes = [
-        "Step 1 baseline: DESI DR2 observable as published (ΛCDM-ratio data). "
-        "A separate ΛCDM theory vector is not subtracted unless the table already is a residual."
-    ]
-    try:
-        from menus.astronomical.desi.loader import load_desi_from_cobaya_repo
+_DESI_EXTRA: dict[str, Any] = {}
 
-        data = load_desi_from_cobaya_repo()
-    except Exception as exc:
-        return None, None, None, None, notes + [f"DESI loader did not return a table: {exc}"]
-    D = _as_float_array(data.get("observable"))
-    sigma = _as_float_array(data.get("err"))
-    z = _as_float_array(data.get("z"))
-    # Conventional baseline for a BAO ratio is the fiducial prediction when present.
-    B = _as_float_array(data.get("lcdm") or data.get("theory") or data.get("baseline"))
-    notes.append("Comparison model on the table is ΛCDM.")
-    return D, B, sigma, z, notes
+
+def _load_desi(
+    action: str | None = None,
+    options: dict | None = None,
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None, list[str]]:
+    """Full 13-point DESI DR2 BAO vector vs the Planck 2018 flat-LCDM baseline (full covariance).
+
+    ``Joint DESI+SN+Planck Fit`` also runs DESI DR2 BAO + Pantheon+ (M_B marginalised) + Planck 2018
+    compressed priors and compares LCDM, CPL w0wa and the SB ledger + friction-brake rows.
+    """
+    _DESI_EXTRA.clear()
+    from menus.astronomical.desi.joint import score_desi
+
+    out = score_desi(action, options, log=lambda m: print(f"[{ENGINE_PREFIX}] fit {m}"))
+    _DESI_EXTRA.update(out["extra"])
+    notes = list(out["notes"])
+    notes.append("Comparison model on the table is ΛCDM (Planck 2018 baseline B); χ²_Λ uses the full covariance.")
+    return (
+        _as_float_array(out["D"]),
+        _as_float_array(out["B"]),
+        _as_float_array(out["sigma"]),
+        _as_float_array(out["z"]),
+        notes,
+    )
 
 
 _SPARC_GEOMETRY: dict[str, np.ndarray] = {}
@@ -439,7 +447,253 @@ def _frb_independent_z(frame) -> np.ndarray | None:
     return None
 
 
-def _load_frb() -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None, list[str]]:
+_FRB_EXTRA: dict[str, Any] = {}
+_FRB_EXTRA_MERGE_LOG: dict[str, Any] = {}
+
+# A burst whose nearest SDSS DR7 void centre (any z) is farther than this is outside the void footprint.
+FRB_FOOTPRINT_SEP_DEG = 6.0  # just above the largest void-to-void nearest-neighbour spacing (5.6 deg)
+
+
+def _frb_path_stats(labels: np.ndarray, r: np.ndarray, sigma: np.ndarray) -> dict[str, dict[str, Any]]:
+    from menus.astronomical.frb.catalog import PATH_LABELS
+
+    out: dict[str, dict[str, Any]] = {}
+    for lab in PATH_LABELS:
+        m = labels == lab
+        n = int(np.sum(m))
+        if n == 0:
+            out[lab] = {"n": 0}
+            continue
+        rr, ss = r[m], sigma[m]
+        w = 1.0 / np.square(ss)
+        wmean = float(np.sum(w * rr) / np.sum(w))
+        out[lab] = {
+            "n": n,
+            "mean_resid": float(np.mean(rr)),
+            "sem_resid": float(np.std(rr, ddof=1) / np.sqrt(n)) if n > 1 else None,
+            "median_resid": float(np.median(rr)),
+            "wmean_resid": wmean,
+            "wmean_err": float(1.0 / np.sqrt(np.sum(w))),
+            "chi2_Lambda": float(np.sum(np.square(rr / ss))),
+            "chi2_per_N": float(np.sum(np.square(rr / ss)) / n),
+            "mean_pull": float(np.mean(rr / ss)),
+        }
+    return out
+
+
+def _frb_contrast(stats: dict[str, dict[str, Any]], a: str, b: str) -> dict[str, Any] | None:
+    sa, sb = stats.get(a) or {}, stats.get(b) or {}
+    if sa.get("n", 0) < 1 or sb.get("n", 0) < 1:
+        return None
+    d = sa["wmean_resid"] - sb["wmean_resid"]
+    e = float(np.hypot(sa["wmean_err"], sb["wmean_err"]))
+    return {"pair": f"{a}-{b}", "delta_wmean": float(d), "err": e, "z_score": float(d / e)}
+
+
+def _load_frb_localized(path, notes: list[str], options: dict | None = None):
+    from menus.astronomical.frb.catalog import (
+        IGM_DM_PER_Z,
+        classify_paths,
+        expected_dm_igm,
+        load_localized_frb_catalog,
+        load_void_catalog,
+        macquart_sigma,
+    )
+    from menus.astronomical.frb.fetcher import DEFAULT_VOID_CSV, list_dataset_files, _looks_like_void
+
+    frame_all = load_localized_frb_catalog(path)
+    frame = frame_all
+    if "use_in_fit" in frame_all.columns:
+        keep = frame_all["use_in_fit"].astype(str).str.lower().isin({"true", "1"})
+        dropped = frame_all.loc[~keep, ["name", "ruling"]].astype(str).values.tolist()
+        frame = frame_all[keep].reset_index(drop=True)
+        notes.append(f"merged quality cut: {int(keep.sum())}/{len(frame_all)} kept; excluded={dropped}")
+    if len(frame) < 8:
+        raise FileNotFoundError(f"only {len(frame)} spectroscopic host-z FRBs in {path}")
+    z = frame["z_host"].to_numpy(dtype=float)
+    D = frame["DM"].to_numpy(dtype=float)
+    B = expected_dm_igm(z)
+    dm_err = frame["dm_err"].to_numpy(dtype=float) if "dm_err" in frame.columns else None
+    sigma = macquart_sigma(z, frame["dm_mw_ism"].to_numpy(dtype=float), dm_err)
+    r = D - B
+    src = str(frame["catalog_source"].iloc[0]) if "catalog_source" in frame.columns else path.name
+    if "sources" in frame.columns:
+        from menus.astronomical.frb.fetcher import LOCALIZED_SOURCE_MERGED
+
+        counts = frame["sources"].astype(str).value_counts().to_dict()
+        src = f"{LOCALIZED_SOURCE_MERGED}; provenance={counts}"
+    notes.append(f"frb_file={Path(path).name} source={src}")
+    notes.append(
+        f"independent_host_z=true z_type=spec n_with_z={int(D.size)} "
+        f"rejected_rows={frame.attrs.get('n_rejected', 0)} IGM_DM_PER_Z={IGM_DM_PER_Z}"
+    )
+    mw_model = str(frame["dm_mw_model"].iloc[0]) if "dm_mw_model" in frame.columns else "unspecified"
+    notes.append(
+        f"D = DM_obs - DM_MW [{mw_model}]; B = 855 z_host + 50 (offset lumps MW halo + host); "
+        "sigma = quadrature[0.2*855*sqrt(z), 0.2*DM_ISM, 50/(1+z), DM_err] (convention, not fitted)."
+    )
+    _FRB_EXTRA.update(
+        catalog=Path(path).name,
+        catalog_source=src,
+        n_bursts=int(D.size),
+        z_range=[float(np.min(z)), float(np.max(z))],
+        all_mean_resid=float(np.mean(r)),
+        all_median_resid=float(np.median(r)),
+    )
+    void_path = None
+    candidates = [p for p in list_dataset_files() if _looks_like_void(p)]
+    if DEFAULT_VOID_CSV.is_file():
+        void_path = DEFAULT_VOID_CSV
+    elif candidates:
+        void_path = candidates[0]
+    if void_path is None:
+        notes.append("path_classification_skipped=no void catalog under datasets/frb/")
+        return D, B, sigma, z, notes
+    voids = load_void_catalog(void_path)
+    void_sets, void_info = [], {}
+    if _opt_flag(options, "frb_void_maps", True):
+        try:
+            from menus.astronomical.frb.fetcher import build_void_sets
+
+            void_sets, void_info = build_void_sets(auto_fetch=_opt_flag(options, "auto_fetch", True))
+        except Exception as exc:  # reported; the 3-bin heuristic still runs
+            void_info = {"error": str(exc)}
+    sdss = next((v for v in void_sets if v.name == "sdss_dr7_vf" and v.mask is not None), None)
+    labels, sep = classify_paths(
+        frame["ra"].to_numpy(),
+        frame["dec"].to_numpy(),
+        voids,
+        frb_z=z,
+        footprint_sep_deg=None if sdss is not None else FRB_FOOTPRINT_SEP_DEG,
+    )
+    labels = np.asarray(labels, dtype=object)
+    footprint_rule = f"within {FRB_FOOTPRINT_SEP_DEG:g} deg of a void centre (heuristic)"
+    if sdss is not None:
+        inside = sdss.mask.contains(frame["ra"].to_numpy(), frame["dec"].to_numpy())
+        labels[~inside] = "outside_footprint"
+        footprint_rule = "inside the exact SDSS DR7 NSA VAST mask"
+    uniq, cnt = np.unique(labels, return_counts=True)
+    mix = {str(k): int(v) for k, v in zip(uniq, cnt)}
+    in_fp = int(np.sum(labels != "outside_footprint"))
+    stats = _frb_path_stats(labels, r, sigma)
+    contrasts = [
+        c
+        for c in (
+            _frb_contrast(stats, "void_center", "filament"),
+            _frb_contrast(stats, "boundary_cross", "filament"),
+            _frb_contrast(stats, "void_center", "boundary_cross"),
+        )
+        if c is not None
+    ]
+    notes.append(f"void_file={Path(void_path).name} n_voids={len(voids)} z_void_max={float(voids['z_void'].max()):.3f}")
+    notes.append(
+        f"sdss_footprint: {in_fp}/{int(D.size)} bursts {footprint_rule}; "
+        "only voids with z_void < z_host count as crossed."
+    )
+    notes.append(f"path_mix={mix}")
+    for lab, st in stats.items():
+        if st.get("n"):
+            notes.append(
+                f"path {lab}: n={st['n']} mean_r={st['mean_resid']:+.1f} median_r={st['median_resid']:+.1f} "
+                f"wmean_r={st['wmean_resid']:+.1f}±{st['wmean_err']:.1f} chi2/N={st['chi2_per_N']:.2f}"
+            )
+    for c in contrasts:
+        notes.append(f"contrast {c['pair']}: Δ={c['delta_wmean']:+.1f}±{c['err']:.1f} ({c['z_score']:+.2f}σ)")
+    _FRB_EXTRA.update(
+        void_catalog=Path(void_path).name,
+        n_in_sdss_footprint=in_fp,
+        footprint_rule=footprint_rule,
+        footprint_sep_deg=None if sdss is not None else FRB_FOOTPRINT_SEP_DEG,
+        path_mix=mix,
+        path_stats=stats,
+        contrasts=contrasts,
+        rows=[
+            {
+                "name": str(nm),
+                "z_host": float(zz),
+                "DM_exc": float(dd),
+                "B": float(bb),
+                "r": float(dd - bb),
+                "sigma": float(ss),
+                "path": str(lab),
+                "sep_deg": float(sp),
+            }
+            for nm, zz, dd, bb, ss, lab, sp in zip(
+                frame.get("name", frame.index), z, D, B, sigma, labels, sep
+            )
+        ],
+    )
+    if void_info:
+        _FRB_EXTRA["void_maps"] = void_info
+    if void_sets and _opt_flag(options, "frb_likelihood", True):
+        try:
+            from menus.astronomical.frb.upgrade import run_upgrade
+
+            sens = frame_all if ("use_in_fit" in frame_all.columns and _opt_flag(options, "frb_sensitivity", True)) else None
+            up = run_upgrade(frame, void_sets, labels, r, sigma, sensitivity_frame=sens,
+                             friction=_opt_flag(options, "frb_friction", True),
+                             profile=_opt_flag(options, "frb_profile", True))
+            _FRB_EXTRA["upgrade"] = up
+            f = up["fit"]
+            notes.append(
+                f"likelihood (Macquart+2020 p(Delta) + log-normal host + MW halo + beta_v L_void): "
+                f"N_fit={up['n_fit']} beta_v={f['free']['beta_v']:+.3f} pc cm^-3/Mpc "
+                f"delta_chi2={f['significance']['delta_chi2']:.2f} p={f['significance']['p_value']:.3g}"
+            )
+            notes.append(
+                f"goodness: before chi2/N={up['gof_before']['chi2_per_N']:.2f} (Gaussian 855z+50); after "
+                f"chi2_PIT/N={up['gof_after_free']['chi2_pit_per_N']:.2f} KS p={up['gof_after_free']['ks_uniform_p']:.3g}"
+            )
+            notes.append(f"void crossings: {json_safe_crossings(up['crossings'])}")
+        except Exception as exc:  # reported, never hidden
+            _FRB_EXTRA["upgrade_error"] = repr(exc)
+            notes.append(f"likelihood_upgrade_failed={exc!r}")
+    return D, B, sigma, z, notes
+
+
+def json_safe_crossings(c: dict) -> str:
+    return "; ".join(f"{k}: {v.get('n_crossing')}" for k, v in c.items())
+
+
+def _load_frb(options: dict | None = None) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None, list[str]]:
+    """Localized spectroscopic host-z catalog first; CHIME-only falls back to the no-residual guard."""
+    _FRB_EXTRA.clear()
+    opts = options or {}
+    want = str(opts.get("frb_catalog", "merged")).strip().lower()
+    want = {"localized": "frbs_repo", "frbs": "frbs_repo", "sharma2026": "sharma"}.get(want, want)
+    if want != "chime":
+        from menus.astronomical.frb.fetcher import ensure_localized_hostz_catalog, ensure_merged_hostz_catalog
+
+        notes_loc = [
+            "Step 1 baseline: Macquart-style IGM DM = 855 z + 50 pc cm^-3 with independent spectroscopic host z.",
+            "Redshift inferred from DM is never used (that residual is identically ~0).",
+        ]
+        try:
+            if want == "merged":
+                path, _src, mlog = ensure_merged_hostz_catalog(
+                    auto_fetch=_opt_flag(opts, "auto_fetch", True),
+                    force_refresh=_opt_flag(opts, "force_refresh", False),
+                )
+                _FRB_EXTRA_MERGE_LOG.clear()
+                _FRB_EXTRA_MERGE_LOG.update(mlog or {})
+            else:
+                path, _src = ensure_localized_hostz_catalog(
+                    source="sharma2026" if want == "sharma" else "frbs",
+                    auto_fetch=_opt_flag(opts, "auto_fetch", True),
+                    force_refresh=_opt_flag(opts, "force_refresh", False),
+                )
+            out = _load_frb_localized(path, notes_loc, opts)
+            _FRB_EXTRA["frb_catalog"] = want
+            if want == "merged":
+                _FRB_EXTRA["merge_log"] = dict(_FRB_EXTRA_MERGE_LOG)
+            return out
+        except Exception as exc:  # fall back to the CHIME guard path
+            _FRB_EXTRA.clear()
+            _FRB_EXTRA["localized_unavailable"] = str(exc)
+    return _load_frb_chime()
+
+
+def _load_frb_chime() -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None, list[str]]:
     """CHIME-style DM minus Macquart IGM only when host z is independent of DM."""
     from menus.astronomical.frb.catalog import (
         IGM_DM_PER_Z,
@@ -454,6 +708,8 @@ def _load_frb() -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None
         "Step 1 baseline: Macquart-style IGM DM = 855 z + 50 pc cm^-3, only if host z is independent.",
         "Redshift inferred from DM is not used (that residual is identically ~0).",
     ]
+    if _FRB_EXTRA.get("localized_unavailable"):
+        notes.append(f"localized_hostz_unavailable={_FRB_EXTRA['localized_unavailable']}")
     frb_path, void_path = resolve_dataset_paths(auto_fetch=False, restore_archived=True)
     frame = load_frb_catalog(frb_path)
     notes.append(f"frb_file={frb_path.name}")
@@ -1059,11 +1315,11 @@ def run_superblock_residual(
     load_error = None
     try:
         if module_tag == "DESI_BAO":
-            D, B, sigma, z, notes = _load_desi()
+            D, B, sigma, z, notes = _load_desi(action, options)
         elif module_tag == "SPARC":
             D, B, sigma, z, notes = _load_sparc_one()
         elif module_tag == "FRB_DM":
-            D, B, sigma, z, notes = _load_frb()
+            D, B, sigma, z, notes = _load_frb(options)
         elif module_tag == "LHCB_FLAVOR":
             D, B, sigma, z, notes = _load_lhcb(options)
         elif module_tag == "PLANCK_CMB":
@@ -1122,6 +1378,11 @@ def run_superblock_residual(
             report[key] = _LHCB_EXTRA.get(key)
         if _LHCB_EXTRA.get("warning"):
             report["warning"] = _LHCB_EXTRA["warning"]
+    if module_tag == "FRB_DM" and _FRB_EXTRA:
+        report["frb_localized"] = {k: v for k, v in _FRB_EXTRA.items() if k != "rows"}
+        if _FRB_EXTRA.get("rows"):
+            report["rows"] = list(_FRB_EXTRA["rows"])
+        report["independent_host_z"] = bool(_FRB_EXTRA.get("n_bursts"))
     if module_tag == "DESI_BAO":
         from sb_engine.sound_horizon import sound_horizon
 
@@ -1129,6 +1390,23 @@ def run_superblock_residual(
         report["notes"] = list(report.get("notes") or []) + [
             report["sound_horizon"]["note"]
         ]
+        if _DESI_EXTRA and not load_error:
+            # Full-covariance χ²_Λ replaces the diagonal sum computed by residual_report.
+            report["chi2_Lambda"] = _DESI_EXTRA.get("chi2_Lambda_full_cov")
+            report["chi2_Lambda_diag"] = _DESI_EXTRA.get("chi2_Lambda_diag")
+            report["chi2_Lambda_per_N"] = (
+                report["chi2_Lambda"] / report["N"] if report.get("N") and report["chi2_Lambda"] is not None else None
+            )
+            report["desi_bao"] = {k: v for k, v in _DESI_EXTRA.items() if k not in ("desi_only", "joint", "joint_desi_theta_crosscheck")}
+            report["model_comparison"] = {
+                k: _DESI_EXTRA[k] for k in ("desi_only", "joint", "joint_desi_theta_crosscheck") if k in _DESI_EXTRA
+            }
+            report["template_E_honesty"] = {
+                "chi2_SB": None,
+                "fitted_parameters": ["w0", "wa", "F_eta", "F_Q", "omega_fr"],
+                "canon_fixed_inputs": {"Omega_orb_budget": 0.02, "z_coll": 0.6, "Q_p": 2.75},
+                "statement": "SB ledger rows are fits, not zero-parameter predictions (2026-11-25 DE audit).",
+            }
     path = _write_report(report)
     report["report_path"] = path
     _print_report(report, path)

@@ -126,7 +126,12 @@ def _restore_frb_archives() -> list[str]:
     from menus.astronomical.frb.fetcher import _restore_from_finished_a
 
     restored: list[str] = []
-    for name in ("chime_frb_catalog.csv", "sdss_void_catalog.csv"):
+    for name in (
+        "chime_frb_catalog.csv",
+        "sdss_void_catalog.csv",
+        "frb_localized_hostz.csv",
+        "frb_localized_hostz_merged.csv",
+    ):
         dest = FRB_DATA_DIR / name
         if _restore_from_finished_a(name, dest):
             restored.append(str(dest))
@@ -159,6 +164,7 @@ def _build_specs() -> dict[str, TestSetResetSpec]:
             archive_delete=(
                 (all_finished_a, "chime_frb_catalog*.csv"),
                 (all_finished_a, "sdss_void_catalog*.csv"),
+                (all_finished_a, "frb_localized_hostz*.csv"),
             ),
         ),
         "CERN_OPENDATA": TestSetResetSpec(

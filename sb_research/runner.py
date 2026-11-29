@@ -10,6 +10,10 @@ import sys
 
 import matplotlib
 
+# Select Tk before any pyplot import. The registry loads menu extensions, and
+# those import pyplot at module load; a later use() cannot reliably switch backends.
+matplotlib.use("TkAgg")
+
 from sb_shared.auto_dataset import ensure_datasets_before_run
 from sb_shared.run_output import capture_run_log
 from sb_shared.llm_analysis import run_post_action_llm_review
@@ -20,9 +24,6 @@ from sb_research.dataset_manager import DATASET_MANAGER_TAG, run_dataset_manager
 from sb_research.curses_shell import restore_terminal
 from sb_research.main_loop import main_curses
 from sb_research.registry import MODULE_EXTENSIONS, PLANCK_IMPORT_ERROR, planck_cmb_extension
-
-# Force Tkinter backend for pop-up graphing (same as legacy research_tool.py).
-matplotlib.use("TkAgg")
 
 
 def load_api_keys() -> None:

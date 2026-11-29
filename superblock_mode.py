@@ -27,6 +27,7 @@ LOADER_ACTIONS: dict[str, frozenset[str]] = {
         }
     ),
     "LHCB_FLAVOR": frozenset({"Download LHCb B-meson Dataset"}),
+    "BELLE_II": frozenset({"Cache Belle II / HFLAV Anchors"}),
     "PRIME_PAST_HARMONIC": frozenset({"Fetch & Build AlterBBN v2.2", "BBN Gate Check (AlterBBN)"}),
     "CERN_OPENDATA": frozenset(
         {

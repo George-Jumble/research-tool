@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import menus.empirical_tests.extension as empirical_tests_extension
 import menus.particle.lhcb.extension as lhcb_flavor_extension
+import menus.particle.belle.extension as belle_ii_extension
 import menus.prime_past.extension as prime_past_extension
 import menus.remote_ai.extension as remote_ai_extension
 import menus.astronomical.sparc.extension as sparc_extension
@@ -49,6 +50,9 @@ def build_menu_tree():
         ),
         lhcb_flavor_extension.SUBMENU_TITLE: append_reset_option(
             list(lhcb_flavor_extension.MENU_ACTIONS)
+        ),
+        belle_ii_extension.SUBMENU_TITLE: append_reset_option(
+            list(belle_ii_extension.MENU_ACTIONS)
         ),
     }
     if registry.frb_web_extension is not None:
@@ -119,7 +123,7 @@ def build_menu_tree():
             "CMS Open Data (NanoAOD / Electrons)",
             "ATLAS Open Data (Lepton/Photon Tracks)",
             "ALICE Heavy-Ion (Thermal Cooling)",
-            "Belle II (Meson Oscillation)",
+            belle_ii_extension.SUBMENU_TITLE,
         ],
         "Prime Past Harmonic (Down Quark / Isospin)": append_reset_option(
             list(prime_past_extension.MENU_ACTIONS)

@@ -18,12 +18,15 @@ Inventory: [docs/SUPERBLOCK_ONLY_INVENTORY.md](docs/SUPERBLOCK_ONLY_INVENTORY.md
 
 ## Version
 
-See [VERSION](VERSION) and [CHANGELOG.md](CHANGELOG.md). Release **2026.11.06**. Corpus date **2026-11-04** (`sb_engine/constants.py`).
+See [VERSION](VERSION) and [CHANGELOG.md](CHANGELOG.md). Release **2026.11.28**. Corpus date **2026-11-04**. Live rulings date **2026-11-11** (`sb_engine/constants.py`).
 
 ## Command list
 
 - `python research_tool.py geometry` — prints \(m_0\), \(r_M\) from `sb_engine/constants.py`
-- Live residual path (flagship v5, 2026-11-04): SPARC Template B = hierarchical \(L_{\rm res}\) kernel (`kernels/l_res_rl.py`), Prime's standard sound horizon (`sb_engine/sound_horizon.py`, no \(\gamma=10.74\)), FRB DM load
+- Live residual path (flagship v5, 2026-11-04): SPARC Template B = hierarchical \(L_{\rm res}\) kernel (`kernels/l_res_rl.py`), Prime's standard sound horizon (`sb_engine/sound_horizon.py`, no \(\gamma=10.74\))
+- DESI (2026-11-28): 13-point DR2 vector, full covariance, against the Planck 2018 flat-\(\Lambda\)CDM baseline. `Joint DESI+SN+Planck Fit` adds Pantheon+ and a compressed Planck prior. Ledger rows are fits; \(\chi^2_{\rm SB}\) is not set (`menus/astronomical/desi/cosmo_fit.py`)
+- FRB: spectroscopic host-\(z\) catalog (merged by default) and a Macquart likelihood with void-path length. No DM-inferred redshift and no Superblock \(\chi^2\) (`menus/astronomical/frb/`)
+- Belle II: limits-only grounding echo. Cache writes `datasets/belle_ii/`. Not Template C
 - live consistency: neutron module as a local mass ratio (`sb_engine/neutron.py`, 878.7 ± 2.1 s)
 - v5 confrontations (menu **Superblock v5 Confrontations**; `tests/test_superblock_v5.py`): 5.4015 vs Planck, \(N_{\rm eff}\), BBN, \(r_d\), hidden BAO, relay hierarchy, local couplings
 - retired: \(0^{++}=2m_0e\) glueball pack, G_avg kernel, 309.3 MeV floor (floor is \(\Delta=313.1\) MeV)

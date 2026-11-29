@@ -103,6 +103,11 @@ def test_light_quarks_consistency_not_pass():
     assert out["current_masses"]["ms"]["value"] is None
     # (mp+mn)/6 = 312.97 +- 8 MeV band: the floor sits inside it
     assert out["constituent_floor"]["tension_sigma"] < 0.1
+    # Standing check (a), 2026-11-21: the writer must name the mass definition on each basis.
+    # This does not choose constituent versus MSbar.
+    joined_names = " ".join(str(r.get("observable", "")) for r in frame.to_dict("records"))
+    assert "MSbar" in joined_names or "MS-bar" in joined_names or "current mass" in joined_names
+    assert "constituent" in out["constituent_floor"] or "constituent_floor" in out
 
 
 def test_sparc_template_b_uses_hierarchical_lres_kernel():

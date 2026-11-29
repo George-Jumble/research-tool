@@ -76,7 +76,8 @@ def test_bbn_and_neutron_anchors_are_the_v5_references():
 
 # ----------------------------------------------------------------------------- 5.4015
 def test_dark_to_ordinary_tpriv_weighting_vs_planck():
-    """R5/T4, N17, N19: sum of B_lin gammas = 5.4015 vs Planck 0.1200/0.02237 = 5.364 +- 0.065 (+0.58 sigma)."""
+    """T4 (reworded 2026-11-11) / D13 / N17 / N19: 5.4015 is our draw, not a lock;
+    sum of B_lin gammas vs Planck 0.1200/0.02237 = 5.364 +- 0.065 (+0.58 sigma)."""
     out = empirical.test_dark_to_ordinary(empirical.load_or_download("planck2018_cosmology"))
     assert abs(out["theory_ratio"] - 5.401514) < 5e-6
     assert abs(out["theory_ratio"] - C.DARK_TO_ORDINARY_LOCK) < 5e-5

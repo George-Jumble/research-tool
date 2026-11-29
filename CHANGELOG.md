@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026.11.28 — DESI joint fit, FRB host redshifts, Belle II echo
+
+Tool version **2026.11.28**. Corpus date stays **2026-11-04** (Superblock Universe v5; Zenodo draft 23953533). Live rulings are recorded separately as **2026-11-11** (`LIVE_RULINGS_DATE` in `sb_engine/constants.py`). The mass floor stays \(\Delta = 313.1\) MeV. The 309.3 MeV print stays excluded.
+
+### DESI (Template E)
+
+- The DESI residual loads the 13-point DR2 BAO vector (\(D_V/r_d\), \(D_M/r_d\), \(D_H/r_d\)) and scores it against a flat \(\Lambda\)CDM baseline at the Planck 2018 parameters, using the full covariance. \(\chi^2_\Lambda\) is that full-covariance number, not the diagonal sum.
+- `Joint DESI+SN+Planck Fit` adds Pantheon+SH0ES (STAT+SYS, \(z_{\mathrm{HD}} > 0.01\), \(M_B\) marginalised analytically) and a compressed Planck prior (Chen, Huang & Wang 2019, or the DESI DR2 \(\theta_\ast\) prior as a cross-check).
+- Comparison rows are fits: flat \(\Lambda\)CDM, CPL \(w_0 w_a\), and Superblock ledger rows (lid, eta spin-down, optional Q release, and an angular-momentum brake in one of the open forms). \(\chi^2_{\mathrm{SB}}\) is not evaluated. Nothing in those rows is a zero-parameter prediction.
+- Neutrino bookkeeping in the engine follows CLASS counting: \(N_{\mathrm{ur}} = 2.0328\) plus one 0.06 eV species evolved with the Fermi–Dirac integral. The massive species is not also booked as radiation at all \(z\).
+- \(L(a)\) is smoothed only in a compact window around \(z_{\mathrm{coll}} = 0.6\). The CLASS-table early continuation defaults to the crossing-free \(a_m = 0.02\) taper. Engine \(E(z)\) does not apply that early taper. Calibration constants that recover \(r_d = 147.09\) Mpc and \(100\theta_\ast = 1.04110\) are \(\mathrm{CAL}_D = 0.9759641791939736\) and \(\mathrm{CAL}_S = 1.001387244194215\).
+
+### FRB (Template E)
+
+- Analyze DM Residuals prefers a merged spectroscopic host-\(z\) catalog (FRBs/FRB, Sharma+2026, CHIME Outriggers). DM-inferred redshifts are not used. If that catalog cannot be built, the run falls back to the CHIME catalog guard and does not invent a residual.
+- The excess is \(\mathrm{DM}_{\mathrm{obs}} - \mathrm{DM}_{\mathrm{ISM}}(\mathrm{NE2001})\) against \(855\,z + 50\). The likelihood is Macquart+2020 with a \(\beta_v L_{\mathrm{void}}\) term. \(L_{\mathrm{void}}\) is the union of ray-sphere chords through SDSS DR7 VoidFinder, DESIVAST DR1, and 2M++ VIDE. This is not a Superblock prediction, and \(\chi^2_{\mathrm{SB}}\) stays unset.
+
+### Belle II and LHCb
+
+- Belle II is a limits-only grounding-echo submenu. The cache action writes curated HFLAV / Belle II tables under `datasets/belle_ii/`. \(\varepsilon\) and \(\tau_r\) stay underived. Mixing is the primary channel, charged \(B\) is the null control, and blinding is on by default. These actions are not scored by Template C.
+- LHCb Graphics mode defaults to a Tk window. Plot and Full Report still save a PNG. Score opens that window only when Graphics mode is popup. The UI selects the TkAgg backend before any pyplot import.
+
+### Ledger notes
+
+- \(5.4015\) is recorded as our draw (`DARK_TO_ORDINARY_DRAW`). `DARK_TO_ORDINARY_LOCK` remains an alias of that number and is not a locked derivation.
+- The dark-energy ledger hard-locks \(\varepsilon_t = 1/16\) and \(f_b = 1/8\). The 2026-11-18 numerical snapshot (supply 113.8%, felt 99.6%, \(H_0 \approx 69.6\) with friction) warns if the live copy drifts. It does not close the Q-share, sound-horizon, or eta six-wall questions.
+- Photonic-quark energy is one-sixth of the flavour's named PDG mass (MSbar at 2 GeV for \(u,d,s\); running for \(c,b\); pole for \(t\)). The old one-fifth of 313.1 MeV (62.62 MeV) assignment is retired. Naming the mass definition does not choose constituent versus MSbar as a unique basis.
+
+### Suite
+
+On 2026-11-28, with DESI DR2, SPARC, AlterBBN, and GW150914 strain cached, Planck TT absent, and CMS ROOT files present: **229 passed, 2 skipped, 6 xfailed**. The two skips are the uncached Planck TT spectrum and the already-cached CMS ROOT guard. The xfails are lithium-7, the \(\gamma^1\) weighting, the Lyman-\(\alpha\) check, the 88 µm lid (C7), the neutrino rest-mass gap, and the eta six-wall reading.
+
+### Not in this release as live science
+
+- A zero-parameter Superblock prediction for the DESI joint fit or the FRB void-path likelihood.
+- A Template C score for Belle II, CERN dimuon, or Casimir.
+- Closing C7, the neutrino rest-mass gap, the eta six-wall, lithium-7, \(\gamma^1\), or Lyman-\(\alpha\).
+
 ## 2026.11.06 — Superblock flagship v5
 
 Release of the local `v5-tests-update` line onto `main`. Corpus date stays **2026-11-04** (Superblock Universe v5; rulings through N30). Tool version is **2026.11.06**.

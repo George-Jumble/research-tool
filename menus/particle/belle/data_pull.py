@@ -9,9 +9,9 @@ MENU_LABEL = "Belle II (Meson Oscillation)"
 
 def entry_instructions() -> list[str]:
     return [
-        "Query: Belle II open-data filename or HEPData record ID.",
-        "Files: local .root / .csv from Belle II releases.",
-        "URLs: https://belle2.jp/ — download locally.",
+        "Live path: use the Belle II (Meson Oscillation) submenu (limits-only grounding echo).",
+        "Curated HFLAV / Belle II anchors are cached under datasets/belle_ii/.",
+        "Legacy local .root / .csv pull remains a placeholder; prefer the submenu Cache action.",
         COMMON_BATCH_HINT,
     ]
 

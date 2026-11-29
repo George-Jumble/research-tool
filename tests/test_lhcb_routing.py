@@ -25,6 +25,34 @@ def test_lhcb_plot_flags():
     assert lhcb._ACTION_CONFIG["Full Flavor Residual Report"]["plot"] is True
 
 
+def test_lhcb_graphics_default_is_popup():
+    fields = {field["key"]: field for field in lhcb.entry_fields("Score Flavor Residuals")}
+    assert fields["show_graphics"]["default"] == "popup"
+    assert fields["show_graphics"]["choices"][0] == "popup"
+
+
+def test_score_opens_plot_only_for_popup(monkeypatch):
+    monkeypatch.setattr(
+        "superblock_mode.begin_live_action",
+        lambda *args, **kwargs: {"report_path": "r.json", "N": 8},
+    )
+    seen = []
+    monkeypatch.setattr(
+        lhcb,
+        "_plot_residual_report",
+        lambda report, options, show_popup: seen.append(show_popup) or "plot.png",
+    )
+
+    lhcb.run_action("Score Flavor Residuals", options={"show_graphics": "artifacts"})
+    assert seen == []
+
+    lhcb.run_action("Score Flavor Residuals", options={"show_graphics": "popup"})
+    assert seen == [True]
+
+    lhcb.run_action("Plot Flavor Residuals", options={"show_graphics": "artifacts"})
+    assert seen == [True, False]
+
+
 def test_lhcb_old_action_names_removed():
     for old in ("Run Tav-Echo Correlation", "Plot Residuals vs Kernel", "Full Analysis (Stats + Plot)"):
         assert old not in lhcb.MENU_ACTIONS
@@ -40,6 +68,28 @@ def test_residual_engine_loads_lhcb(tmp_path):
     D, B, sigma, q2, notes = _load_lhcb({"data_file": str(path)})
     assert D is not None and B is not None and sigma is not None
     assert D.size == B.size == sigma.size == q2.size >= 6
+
+
+def test_runner_selects_tkagg_before_pyplot():
+    import subprocess
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+    env.pop("MPLBACKEND", None)
+    code = (
+        "import matplotlib\n"
+        "import sb_research.runner\n"
+        "assert matplotlib.get_backend().lower() == 'tkagg', matplotlib.get_backend()\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        cwd=root,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
 
 
 def test_full_report_writes_plot(tmp_path, monkeypatch):

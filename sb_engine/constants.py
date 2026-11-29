@@ -36,8 +36,9 @@ DELTA_N_PLASMA_STATUS = "RETIRED_2026-11-01_N6"
 LATE_UNIVERSE_DELTA_N = 0.33
 GAMMA_HEX = 1.405
 Z0_OHM = 376.730313461
-CORPUS_DATE = "2026-11-04"
-FRAMEWORK_VERSION = "Superblock Universe v5 (Zenodo draft 23953533, 2026-11-04)"
+CORPUS_DATE = "2026-11-04"  # v5 paper / confrontation tables (Zenodo draft 23953533)
+LIVE_RULINGS_DATE = "2026-11-11"  # Current_Canon_2026-11-11_10-01-53_EST.md; dated rulings since are live
+FRAMEWORK_VERSION = "Superblock Universe v5 (Zenodo draft 23953533, 2026-11-04); live canon 2026-11-11"
 
 # Scheme A quark ladder (kinematic, ruling N3; same set of factors from every domain, N22).
 # gamma_q = m_q / m_u; light in domain q runs at c/gamma_q seen from any other domain's "Prime".
@@ -58,7 +59,9 @@ SCHEME_A_GAMMA = {row["flavour"]: float(row["gamma"]) for row in V_ORB}
 E8_EXPONENTS = (11, 13, 17, 19, 23, 29)
 B_LIN_BETA = tuple((m - 11) / 30.0 for m in E8_EXPONENTS)
 B_LIN_GAMMA = tuple(1.0 / math.sqrt(1.0 - b * b) for b in B_LIN_BETA)
-DARK_TO_ORDINARY_LOCK = 5.4015  # printed lock (v5 Section 18 item 6)
+# T4 reworded 2026-11-11 (author confirmed 2026-11-23): 5.4015 is our draw, not a locked derived constant (D13).
+DARK_TO_ORDINARY_DRAW = 5.4015
+DARK_TO_ORDINARY_LOCK = DARK_TO_ORDINARY_DRAW  # backward-compatible alias; do not treat as LOCKED
 
 # Neutron module (ruling N21): BR_0 = 1/(gamma_d gamma_s), a local mass ratio shared by every domain.
 TAU_BETA_S = 888.1

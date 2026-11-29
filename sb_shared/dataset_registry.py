@@ -254,7 +254,10 @@ def _frb_provider() -> DatasetProvider:
         DEFAULT_VOID_CSV,
         FRB_TARGET_CHIME,
         FRB_TARGET_VOID,
+        FRB_TARGET_LOCALIZED,
+        LOCALIZED_FRB_CSV,
         archive_used_datasets,
+        ensure_localized_hostz_catalog,
         ensure_chime_catalog,
         ensure_void_catalog,
         list_dataset_files,
@@ -278,10 +281,18 @@ def _frb_provider() -> DatasetProvider:
                 path=DEFAULT_VOID_CSV if DEFAULT_VOID_CSV.is_file() else None,
                 group="void",
             ),
+            DatasetTarget(
+                id="frb:frb_localized_hostz",
+                module_tag="FRB_DM",
+                label="Localized FRBs, spectroscopic host z (FRBs/FRB)",
+                state=_state_from_path(LOCALIZED_FRB_CSV, DATASETS_DIR),
+                path=LOCALIZED_FRB_CSV if LOCALIZED_FRB_CSV.is_file() else None,
+                group="frb",
+            ),
         ]
         for path in list_dataset_files():
             stem = path.stem
-            if stem in {"chime_frb_catalog", "sdss_void_catalog"}:
+            if stem in {"chime_frb_catalog", "sdss_void_catalog", "frb_localized_hostz"}:
                 continue
             tag = "frb" if "frb" in stem or "chime" in stem else "void"
             targets.append(
@@ -340,6 +351,19 @@ def _frb_provider() -> DatasetProvider:
                         result.skipped.append(FRB_TARGET_VOID)
                     else:
                         result.fetched.append("sdss_void_catalog")
+            if "frb_localized_hostz" in ids:
+                if _should_skip_fetch(FRB_TARGET_LOCALIZED, force) and LOCALIZED_FRB_CSV.is_file():
+                    result.skipped.append(FRB_TARGET_LOCALIZED)
+                else:
+                    _, source = ensure_localized_hostz_catalog(
+                        force_refresh=force,
+                        restore_archived=restore,
+                        auto_fetch=True,
+                    )
+                    if source in {"cached", "restored"} and not force:
+                        result.skipped.append(FRB_TARGET_LOCALIZED)
+                    else:
+                        result.fetched.append("frb_localized_hostz")
         except Exception as exc:
             result.failed["fetch"] = str(exc)
         return result
@@ -549,6 +573,8 @@ def _empirical_provider() -> DatasetProvider:
     def _targets() -> List[DatasetTarget]:
         targets: List[DatasetTarget] = []
         for key, repo in empirical.REPOS.items():
+            if repo.get("type") == "binary_asset":
+                continue  # FRB void geometry; listed by the FRB_DM provider instead
             cache = empirical.cache_path(key)
             dataset_cache = DATASETS_DIR / f"{key}.csv"
             path = dataset_cache if dataset_cache.is_file() else cache
@@ -583,6 +609,9 @@ def _empirical_provider() -> DatasetProvider:
                 result.failed[key] = "unknown source"
                 continue
             repo = empirical.REPOS[key]
+            if repo.get("type") == "binary_asset":
+                result.skipped.append(key)
+                continue
             dest = DATASETS_DIR / f"{key}.csv"
             if dest.is_file() and not force:
                 result.skipped.append(key)
@@ -598,6 +627,8 @@ def _empirical_provider() -> DatasetProvider:
                     result.fetched.append(key)
                 else:
                     result.failed[key] = "download failed"
+            elif repo.get("type") == "desi_asset":
+                result.skipped.append(key)  # fetched by the DESI_BAO provider (desi:pantheonplus) / joint fit
             else:
                 if empirical.materialize_curated_cache(key, dest):
                     result.fetched.append(key)
@@ -829,6 +860,7 @@ def _desi_provider() -> DatasetProvider:
     )
     from menus.astronomical.desi.loader import list_desi_tracers
 
+    DESI_PANTHEON_ID = "desi:pantheonplus"
     intake = BAO_DATA_DIR.parent
 
     def _targets() -> List[DatasetTarget]:
@@ -854,11 +886,33 @@ def _desi_provider() -> DatasetProvider:
                         group="tracer",
                     )
                 )
+        from menus.astronomical.desi.joint import PANTHEON_DIR
+
+        pantheon = PANTHEON_DIR / "PantheonPlusSH0ES_STAT+SYS.cov"
+        targets.append(
+            DatasetTarget(
+                id=DESI_PANTHEON_ID,
+                module_tag="DESI_BAO",
+                label="Pantheon+SH0ES table + STAT+SYS covariance (Joint DESI+SN+Planck Fit)",
+                state=TargetState.CACHED if pantheon.is_file() else TargetState.REMOTE,
+                path=PANTHEON_DIR if pantheon.is_file() else None,
+                group="sn",
+            )
+        )
         return _stamp_processed(targets)
 
     def fetch_targets(target_ids: List[str], options: dict) -> FetchResult:
         result = FetchResult(module_tag="DESI_BAO", fetched=[], skipped=[], failed={})
         force = str(options.get("force_refresh", "no")).lower() in {"yes", "y", "true", "1"}
+        if DESI_PANTHEON_ID in target_ids:
+            try:
+                from menus.astronomical.desi.joint import resolve_pantheon
+
+                resolve_pantheon(auto_fetch=True)
+                result.fetched.append("pantheonplus")
+            except Exception as exc:
+                result.failed[DESI_PANTHEON_ID] = str(exc)
+            target_ids = [tid for tid in target_ids if tid != DESI_PANTHEON_ID]
         wants_repo = any(
             tid in {DESI_DATASET_ID, "desi:bao_data_dr2"} or tid.startswith("desi:")
             for tid in target_ids
@@ -1242,6 +1296,83 @@ def _lisa_provider() -> DatasetProvider:
     )
 
 
+def _belle_ii_provider() -> DatasetProvider:
+    from menus.particle.belle.echo import DATASETS_DIR, REPOS
+    from menus.particle.belle.fetcher import download_belle_ii_anchors
+    import menus.particle.belle.extension as belle_ii_extension
+
+    DATASETS_DIR.mkdir(parents=True, exist_ok=True)
+
+    def _targets() -> List[DatasetTarget]:
+        rows = []
+        for key, meta in REPOS.items():
+            path = DATASETS_DIR / str(meta["local_csv"])
+            rows.append(
+                DatasetTarget(
+                    id=f"belle_ii:{key}",
+                    module_tag="BELLE_II",
+                    label=str(meta["description"]),
+                    state=_state_from_path(path if path.is_file() else None, DATASETS_DIR),
+                    path=path if path.is_file() else None,
+                    group="particle",
+                )
+            )
+        return _stamp_processed(rows)
+
+    def fetch_targets(target_ids: List[str], options: dict) -> FetchResult:
+        result = FetchResult(module_tag="BELLE_II", fetched=[], skipped=[], failed={})
+        force = str(options.get("force_refresh", "no")).lower() in {"yes", "y", "true", "1"}
+        wanted = [tid.split(":", 1)[-1] for tid in (target_ids or list(REPOS))]
+        to_fetch = []
+        for key in wanted:
+            tid = f"belle_ii:{key}"
+            path = DATASETS_DIR / str(REPOS[key]["local_csv"])
+            if _should_skip_fetch(tid, force) or (path.is_file() and not force):
+                result.skipped.append(tid)
+            else:
+                to_fetch.append(key)
+        if to_fetch or force:
+            written = download_belle_ii_anchors(force_refresh=True)
+            for key, path in written.items():
+                result.fetched.append(f"belle_ii:{key}")
+        return result
+
+    def archive_targets(target_ids: List[str]) -> List[Path]:
+        ensure_project_dirs()
+        dests: List[Path] = []
+        for key, meta in REPOS.items():
+            path = DATASETS_DIR / str(meta["local_csv"])
+            if path.is_file():
+                dests.append(
+                    move_to_finished_archive(
+                        path,
+                        FINISHED_A_DIR,
+                        also_search=(LEGACY_FINISHED_A_DIR,),
+                    )
+                )
+                sync_archived_as_processed([f"belle_ii:{key}"], note="belle_ii archive")
+        return dests
+
+    def run_action(action: str, target_ids: List[str], options: dict) -> None:
+        belle_ii_extension.run_action(action, options=options)
+        mark_processed(
+            [f"belle_ii:{key}" for key in REPOS],
+            note=f"belle_ii run: {action}",
+        )
+
+    return DatasetProvider(
+        module_tag="BELLE_II",
+        title=belle_ii_extension.SUBMENU_TITLE,
+        intake_dir=DATASETS_DIR,
+        list_fetchable=_targets,
+        list_runnable=_targets,
+        fetch_targets=fetch_targets,
+        archive_targets=archive_targets,
+        run_action=run_action,
+        run_actions=list(belle_ii_extension.MENU_ACTIONS),
+    )
+
+
 _PROVIDERS: Optional[Dict[str, DatasetProvider]] = None
 
 
@@ -1255,6 +1386,7 @@ def get_providers() -> Dict[str, DatasetProvider]:
         "FRB_DM": _frb_provider(),
         "EMPIRICAL_TESTS": _empirical_provider(),
         "LHCB_FLAVOR": _lhcb_provider(),
+        "BELLE_II": _belle_ii_provider(),
         "LIGO_GWOSC": _ligo_gwosc_provider(),
         "LISA_PRE_RUNS": _lisa_provider(),
         "CERN_OPENDATA": _cern_opendata_provider(),

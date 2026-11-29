@@ -67,7 +67,9 @@ def test_residual_report_is_inconclusive_without_data():
 
 
 def test_v5_retired_geometry_absent_from_default_menu():
-    """v5: no Kaluza-Klein (incl. the dead Conformal KK Crossover Fork III), no 5D, no internal S^3."""
+    """v5: no Kaluza-Klein (incl. the dead Conformal KK Crossover Fork III), no 5D,
+    no compact / extra-dimension S^3 in the default menu.
+    A 4D internal S^3 hard-wall reading remains unruled (C7 flagged); this ban stays until that ruling."""
     blob = _menu_blob()
     for token in ("Kaluza", "Fork III", "Conformal KK", "5D", "S^3", "S³"):
         assert token not in blob, token

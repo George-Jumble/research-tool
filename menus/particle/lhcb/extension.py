@@ -2,7 +2,8 @@
 LHCb flavor residuals ↔ research_tool.py
 
 Download fetches the real LHCb 2020 angular bins under datasets/lhcb/. Score / Plot / Full Report
-are scored by the Superblock residual engine (template C); plot actions draw Δobs vs q² [GeV²].
+are scored by the Superblock residual engine (template C). Plot and Full Report always save a PNG
+of Δobs vs q² [GeV²]. Graphics mode popup (the form default) also opens a Tk window, including Score.
 """
 
 from __future__ import annotations
@@ -112,9 +113,17 @@ def _plot_residual_report(report: dict, options: dict, show_popup: bool) -> str 
     fig.savefig(out, dpi=150)
     print(f"[Superblock Residual Engine] Plot saved: {out}")
     if show_popup:
-        plt.show()
-    else:
-        plt.close(fig)
+        print("[Superblock Residual Engine] Opening plot window. Close it to continue.")
+        window = getattr(getattr(fig.canvas, "manager", None), "window", None)
+        if window is not None and hasattr(window, "lift"):
+            try:
+                window.lift()
+                if hasattr(window, "attributes"):
+                    window.attributes("-topmost", True)
+            except Exception:
+                pass
+        plt.show(block=True)
+    plt.close(fig)
     return str(out)
 
 
@@ -172,10 +181,10 @@ def entry_fields(action: str) -> list[dict]:
         {
             "key": "show_graphics",
             "label": "Graphics mode",
-            "default": "artifacts",
+            "default": "popup",
             "required": False,
-            "hint": "popup = Tk window | artifacts = PNG only",
-            "choices": ["artifacts", "popup"],
+            "hint": "popup = Tk window after the menu exits | artifacts = PNG only (Plot and Full Report)",
+            "choices": ["popup", "artifacts"],
         },
     ]
 
@@ -197,7 +206,8 @@ def entry_instructions(action: str) -> list[str]:
         "Loads LHCb 2020 bins: obs ± sqrt(stat²+syst²) and the SM value of the same observable.",
         f"Default path: {DEFAULT_DATA_PATH}",
         "Residual D − B = obs_LHCb − obs_SM per q² bin (e.g. ΔP5′), scored vs Mirron S_C(q²).",
-        "Plot actions save PNG under artifacts/lhcb/; popup opens after curses exits.",
+        "Graphics mode popup (default) opens a Tk window after curses exits. Close the window to continue.",
+        "artifacts saves a PNG under artifacts/lhcb/ and only for Plot and Full Report.",
     ]
 
 
@@ -207,11 +217,14 @@ def run_action(selection: str, show_plots: bool = True, options: dict | None = N
     routed = begin_live_action(MODULE_TAG, selection, options)
     if routed is not CONTINUE:
         config = _ACTION_CONFIG.get(selection)
-        if isinstance(routed, dict) and config and config["plot"]:
+        if isinstance(routed, dict) and config:
             show_popup = (
                 parse_show_graphics(options or {}, default="artifacts") if show_plots else False
             )
-            _plot_residual_report(routed, options or {}, show_popup)
+            # Score stays plot=False: it draws only when Graphics mode is popup.
+            # Plot and Full Report always save a PNG, and pop up when requested.
+            if config["plot"] or show_popup:
+                _plot_residual_report(routed, options or {}, show_popup)
         if isinstance(routed, dict):
             return routed.get("report_path")
         return routed
